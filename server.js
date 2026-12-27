@@ -23,6 +23,8 @@
 // All data is kept in memory. Restarting the server clears everything.
 // Can run on a free host like Render (see render.yaml): it reads PORT from
 // the environment and caps names (MAX_USERS), messages and log lines.
+// /health answers "ok" for uptime pingers, and a demo bot (StreamBot)
+// replies to people who try the app alone.
 // ===========================================================================
 
 // ---------------------------------------------------------------------------
@@ -54,6 +56,13 @@ const io = new Server(server);
 const CLIENT_DIST = path.join(__dirname, 'client', 'dist');
 const CLIENT_BUILT = fs.existsSync(path.join(CLIENT_DIST, 'index.html'));
 
+// Tiny endpoint for uptime pingers (UptimeRobot, cron-job.org). On Render's
+// free plan the server sleeps after ~15 min without visitors; pinging this
+// every 10 min keeps it awake. Much lighter than loading the whole page.
+app.get('/health', (_req, res) => {
+  res.type('text/plain').send('ok');
+});
+
 if (CLIENT_BUILT) {
   app.use(express.static(CLIENT_DIST));
 } else {
@@ -84,6 +93,7 @@ if (CLIENT_BUILT) {
 //     It is never sent to anyone except its owner.
 //   - socketId is null while the user is offline.
 //   - lastSeen is updated on login and on disconnect.
+//   - the demo bot (see "Demo bot" below) also has bot: true.
 const users = new Map();
 
 // Recent messages, oldest first. Capped at MESSAGE_LIMIT so memory can't
@@ -152,8 +162,12 @@ function log(level, text, meta) {
 
 // Returns only the fields that are safe to send to other clients.
 // Never add socketId or token here: this object is broadcast to everyone.
+// `bot: true` is only added for the demo bot, so normal users look the same
+// as before.
 function publicUser(u) {
-  return { name: u.name, online: u.online, lastSeen: u.lastSeen };
+  const out = { name: u.name, online: u.online, lastSeen: u.lastSeen };
+  if (u.bot) out.bot = true;
+  return out;
 }
 
 // Full contact list as sent to a client after it registers.
@@ -199,6 +213,38 @@ function setStatus(list, status) {
   return bySender;
 }
 
+// Builds a message, stores it, pushes `message:new` to the recipient's room
+// and logs it. Used by the `message:send` handler and by the demo bot.
+// Inputs must already be checked (both users exist, text is clean).
+function storeMessage(from, to, text) {
+  const recipient = users.get(to);
+  const msg = {
+    id: msgSeq++,
+    from,
+    to,
+    text,
+    time: Date.now(),
+    delivered: recipient.online, // true if pushed live, false if only stored
+    status: recipient.online ? 'delivered' : 'sent',
+  };
+  messages.push(msg);
+
+  // Keep the array bounded: drop the oldest message once over the limit.
+  if (messages.length > MESSAGE_LIMIT) messages.shift();
+
+  // Push to the recipient (no-op if their room is empty / offline).
+  io.to(`user:${to}`).emit('message:new', msg);
+
+  // Log only metadata, never the message text itself: the log is sent to
+  // every connected tab, so logging content would leak private messages.
+  log(
+    'msg',
+    `Message #${msg.id} "${from}" → "${to}" (${recipient.online ? 'delivered' : 'stored, recipient offline'}), ${text.length} chars`,
+    { type: 'message', from, to }
+  );
+  return msg;
+}
+
 // Returns a safe acknowledgement callback.
 // Socket.IO passes whatever the client sent as the last argument, so `ack`
 // may be a number, string, object, or missing. A default parameter
@@ -206,6 +252,91 @@ function setStatus(list, status) {
 // throw. This always returns something callable.
 function toAck(ack) {
   return typeof ack === 'function' ? ack : () => {};
+}
+
+// ===========================================================================
+// Demo bot
+// ---------------------------------------------------------------------------
+// Someone who opens the public demo alone has nobody to talk to. StreamBot
+// is a fake user that lives inside the server, is always online, and
+// answers. Replying shows the whole flow on one tab: the ticks turn
+// terracotta (it reads), "typing…" shows up, then a reply arrives.
+//
+// It has no socket. It shows up as a normal user (plus `bot: true`), and its
+// name can't be taken because it's always online. Turn it off with
+// DEMO_BOT=off.
+// ===========================================================================
+const BOT_NAME = 'StreamBot';
+const BOT_ON = process.env.DEMO_BOT !== 'off';
+
+// What the bot says, in order. After the last one it keeps using the last
+// two. It never repeats what people wrote.
+const BOT_LINES = [
+  (name) =>
+    `Hi ${name}! I'm StreamBot, a demo bot that lives on the server. See the ticks under your message turn orange? That means I read it.`,
+  () =>
+    'Want to try it with a real person? Open this page in a second tab, join with another name, and message yourself. Or send the link to a friend.',
+  () =>
+    'Keep an eye on the Live Wire panel (the pulse button at the top). Every message and "typing" goes through the server, and you can watch it happen there.',
+  () => 'I only know a few lines, sorry. A second tab is way more fun than me 🙂',
+  () => "Fun fact: the server never logs what people write, only who talked to whom and how long it was.",
+];
+
+const botTurns = new Map(); // name -> how many replies they've had
+const botBusy = new Set(); // names with a reply on the way (one at a time)
+
+if (BOT_ON) {
+  users.set(BOT_NAME, {
+    name: BOT_NAME,
+    token: crypto.randomUUID(), // never handed out, so nobody can log in as the bot
+    socketId: null,
+    online: true,
+    lastSeen: Date.now(),
+    registeredAt: Date.now(),
+    bot: true,
+  });
+}
+
+// Called after someone sends the bot a message. Reads it, "types" for a
+// moment, then replies. If they send more while a reply is on the way,
+// those just get read with it, so spamming the bot doesn't pile up replies.
+function botReceive(from) {
+  if (botBusy.has(from)) return;
+  botBusy.add(from);
+
+  // 1. Read everything they sent (their ticks turn terracotta).
+  setTimeout(() => {
+    const unread = messages.filter((m) => m.from === from && m.to === BOT_NAME && m.status !== 'read');
+    const ids = setStatus(unread, 'read').get(from);
+    if (ids) {
+      log('msg', `"${BOT_NAME}" read ${ids.length} message(s) from "${from}"`, {
+        type: 'message',
+        from: BOT_NAME,
+        to: from,
+      });
+    }
+
+    // 2. Start "typing…".
+    io.to(`user:${from}`).emit('typing', { from: BOT_NAME, isTyping: true });
+    log('typing', `"${BOT_NAME}" started typing to "${from}"`, {
+      type: 'typing',
+      from: BOT_NAME,
+      to: from,
+      isTyping: true,
+    });
+
+    // 3. Stop typing and send the reply.
+    setTimeout(() => {
+      botBusy.delete(from);
+      if (!users.has(from)) return; // server could have been cleared meanwhile
+      io.to(`user:${from}`).emit('typing', { from: BOT_NAME, isTyping: false });
+      const turn = botTurns.get(from) || 0;
+      botTurns.set(from, turn + 1);
+      // First lines in order, then alternate between the last two.
+      const i = turn < BOT_LINES.length ? turn : BOT_LINES.length - 2 + ((turn - BOT_LINES.length) % 2);
+      storeMessage(BOT_NAME, from, BOT_LINES[i](from));
+    }, 1600);
+  }, 700);
 }
 
 // ===========================================================================
@@ -383,35 +514,14 @@ io.on('connection', (socket) => {
     if (!users.has(to)) return ack({ ok: false, error: 'Recipient not found.' });
     if (!text) return ack({ ok: false, error: 'Empty message.' });
 
-    // Build and store the message record.
-    const recipient = users.get(to);
-    const msg = {
-      id: msgSeq++,
-      from,
-      to,
-      text,
-      time: Date.now(),
-      delivered: recipient.online, // true if pushed live, false if only stored
-      status: recipient.online ? 'delivered' : 'sent',
-    };
-    messages.push(msg);
-
-    // Keep the array bounded: drop the oldest message once over the limit.
-    if (messages.length > MESSAGE_LIMIT) messages.shift();
-
-    // Push to the recipient (no-op if their room is empty / offline).
-    io.to(`user:${to}`).emit('message:new', msg);
+    // Store it, push it to the recipient and log it (see storeMessage).
+    const msg = storeMessage(from, to, text);
 
     // Confirm to the sender; the sender renders its own bubble from this ack.
     ack({ ok: true, message: msg });
 
-    // Log only metadata, never the message text itself: the log is sent to
-    // every connected tab, so logging content would leak private messages.
-    log(
-      'msg',
-      `Message #${msg.id} "${from}" → "${to}" (${recipient.online ? 'delivered' : 'stored, recipient offline'}), ${text.length} chars`,
-      { type: 'message', from, to }
-    );
+    // Messages to the demo bot get an automatic reply.
+    if (users.get(to).bot) botReceive(from);
   });
 
   // -------------------------------------------------------------------------
@@ -521,6 +631,7 @@ io.on('connection', (socket) => {
 // ---------------------------------------------------------------------------
 server.listen(PORT, () => {
   log('success', `StreamChat server listening on http://localhost:${PORT}`, { type: 'system' });
+  if (BOT_ON) log('info', `Demo bot "${BOT_NAME}" is online (DEMO_BOT=off to turn it off)`, { type: 'system' });
   if (!CLIENT_BUILT) {
     log('warn', 'client/dist not found: run `npm run build` to serve the React client from this port', {
       type: 'system',

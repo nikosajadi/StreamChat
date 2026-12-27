@@ -37,10 +37,11 @@ Inside the server:
 
 ## Server (server.js)
 
-- Setup: Express app, HTTP server and Socket.IO on the same port. Serves `client/dist` if it exists, otherwise `/` says to run the build.
+- Setup: Express app, HTTP server and Socket.IO on the same port. Serves `client/dist` if it exists, otherwise `/` says to run the build. `GET /health` just says `ok`, for uptime pingers.
 - State: `users` (a Map by name, at most `MAX_USERS` = 200), `messages` (last 1000 messages), `logBuffer` (last 300 log lines). Everything has a limit so a public server can't be filled up.
 - `log(level, text, meta?)`: the one place everything gets logged. Prints a colored line in the terminal, saves it in the buffer and sends it to every tab. `meta` tells clients what the line is about (see below).
-- Small helpers: `publicUser`, `userList`, `historyFor`, `cleanName`, `onlineCount`, `setStatus`, `toAck`.
+- Small helpers: `publicUser`, `userList`, `historyFor`, `cleanName`, `onlineCount`, `setStatus`, `storeMessage`, `toAck`.
+- Demo bot: `botReceive` and the StreamBot user (see below).
 - Socket handlers: `register`, `message:send`, `message:read`, `typing`, `disconnect`.
 
 ## Client (client/src)
@@ -193,6 +194,20 @@ Socket.IO reconnects by itself. When it does, the page calls `register` again wi
 - IP addresses aren't logged, since the log goes to every tab.
 - Reply callbacks go through `toAck()`, so a client sending junk instead of a function can't crash the server.
 - There's no real login. It's a toy, not something to put on the internet as is.
+
+### Demo bot (StreamBot)
+
+So someone opening the online demo alone has somebody to talk to.
+
+- StreamBot is a normal entry in `users` with `bot: true` and no socket. It's always online, so its name can't be taken (register says "already online"), and its token is never given to anyone.
+- `publicUser` adds `bot: true` for it, and the client shows "demo bot, always here" instead of "online".
+- When `message:send` goes to the bot, `botReceive(from)` runs after the normal ack:
+  1. After 0.7s it marks everything that person sent it as read (same `setStatus` as a real read, so the ticks turn terracotta and it's logged).
+  2. It sends `typing: true` to them.
+  3. After 1.6s more it sends `typing: false` and a reply through `storeMessage`, so the reply is a normal message.
+- One reply per person at a time (`botBusy`). Messages sent while it's "typing" are read together, and they don't get their own reply.
+- Replies come from a short list (`BOT_LINES`) in order, then it alternates between the last two. It never puts what you wrote into its answer.
+- `DEMO_BOT=off` leaves it out completely.
 
 ## If you want to extend it
 

@@ -20,7 +20,7 @@ services:
     buildCommand: npm run build:deploy
     # server.js serves client/dist and Socket.IO on the PORT Render gives it.
     startCommand: npm start
-    healthCheckPath: /
+    healthCheckPath: /health
     autoDeploy: true
     envVars:
       # Max number of names kept in memory (see server.js).

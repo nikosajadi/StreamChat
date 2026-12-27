@@ -27,6 +27,8 @@ export interface PublicUser {
   name: string;
   online: boolean;
   lastSeen: number;
+  /** only set on the server's demo bot (StreamBot) */
+  bot?: boolean;
 }
 
 /**

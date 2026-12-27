@@ -28,6 +28,7 @@ export function dayLabel(t: number, now = Date.now()): string {
 
 /** "online", "last seen just now", "last seen 5 min ago", "last seen at 14:05". */
 export function presenceText(u: PublicUser, now = Date.now()): string {
+  if (u.bot) return 'demo bot, always here'; // the server's StreamBot
   if (u.online) return 'online';
   const s = Math.max(0, Math.floor((now - u.lastSeen) / 1000));
   if (s < 60) return 'last seen just now';

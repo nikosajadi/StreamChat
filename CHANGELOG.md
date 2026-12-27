@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.2.0 (2026-11-27)
+
+For people who open the online demo alone.
+
+Added:
+- StreamBot, a demo bot that lives in `server.js`. It's always online and shows up in everyone's contacts as "demo bot, always here". Send it something and it reads it (your ticks turn terracotta), shows "typing…", and answers with one of a few lines about how to try the app. It never repeats what you wrote. Only one reply is on the way per person at a time, so spamming it gets you one answer. Nobody can log in as StreamBot. `DEMO_BOT=off` turns it off.
+- Users can have `bot: true` (only the bot does). The client uses it for the "demo bot" label.
+- A tip on the join screen and in the empty chat area: open a second tab and join with another name, or say hi to StreamBot.
+- `GET /health` answers `ok`. For uptime pingers like UptimeRobot or cron-job.org, so the free Render server doesn't fall asleep. `render.yaml` uses it as the health check too.
+- A screenshot at the top of the README (`docs/screenshot.png`).
+
+Changed:
+- Storing and sending a message moved into a `storeMessage()` helper in `server.js`, shared by `message:send` and the bot. Same behavior.
+
 ## 2.1.1 (2026-11-26)
 
 Getting it ready to run online as a public demo.

@@ -1,6 +1,7 @@
 // ===========================================================================
 // RegisterScreen: the first thing you see. A centered "paper card" with the
-// app name, a name field and a Join button.
+// app name, a name field and a Join button, plus a tip for people trying
+// the demo alone (second tab, or the StreamBot).
 // ---------------------------------------------------------------------------
 // Calls the server's `register` hub method through useChat().register,
 // which also sends/saves the per-name token. Validation here is only for
@@ -123,6 +124,12 @@ export function RegisterScreen({ onRegister, connection }: Props) {
 
         <p className="mt-5 text-center text-xs text-ink-muted">
           Coming back? Use the same name in this browser and your messages will be waiting.
+        </p>
+
+        {/* Tip for first-time visitors of the demo: chatting needs two people. */}
+        <p className="mt-4 rounded-2xl bg-paper-2 px-4 py-3 text-center text-xs leading-relaxed text-ink-muted">
+          <span className="font-medium text-ink">Trying it alone?</span> Open this page in a second tab, join with
+          another name and message yourself. Or just say hi to StreamBot.
         </p>
       </motion.form>
     </main>

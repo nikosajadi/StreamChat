@@ -4,7 +4,9 @@ A small chat app I made to learn Socket.IO.
 
 **Try it here: https://streamchat-5krx.onrender.com**
 
-Open it in two tabs (or send it to a friend), join with two different names and send a message. It's on a free server, so if nobody used it for a while the first load can take about a minute.
+Open it in two tabs (or send it to a friend), join with two different names and send a message. On your own? Say hi to StreamBot, a little demo bot that reads your message, types, and answers. It's on a free server, so if nobody used it for a while the first load can take about a minute.
+
+![StreamChat: contacts on the left, a chat with read ticks in the middle, the Live Wire panel on the right](docs/screenshot.png)
 
 There's a Node.js server and a React front end. You pick a name, you see who else is online, and you can send private messages. You can see when someone is typing and when people come and go.
 
@@ -17,6 +19,7 @@ On the right there's a panel called Live Wire. It shows the server in the middle
 - Send private messages. If the other person is offline, they get it when they come back.
 - See "typing…" when someone is writing to you.
 - Ticks under your messages, like WhatsApp: one grey tick when the server has it, two grey when it reached the other person's browser, two orange when they opened the chat and saw it.
+- Talk to StreamBot if nobody else is around. It lives on the server and is always online.
 - Unread counts, search, emoji.
 - Light and dark theme (the moon/sun button at the top).
 - Works on a phone too. Contacts and chat become two screens.
@@ -87,6 +90,8 @@ After that, every push to `main` goes live by itself.
 
 On the free plan the server falls asleep after about 15 minutes with nobody on it. The next person waits around a minute while it wakes up. Sleeping also clears all users and messages, because everything is in memory.
 
+To keep it awake, have a free uptime service (UptimeRobot, cron-job.org) open `https://<your-app>.onrender.com/health` every 10 minutes. That page just says `ok`, so it's cheap. Render's free hours are enough for one service to stay on the whole month.
+
 What the build does: `npm run build:deploy` (installs the server, installs the client with its dev tools, builds the client). Then `npm start`. The server picks up Render's `PORT` by itself.
 
 ### If something doesn't work
@@ -114,7 +119,8 @@ StreamChat/
 ├── public-legacy/     the first version of the front end (plain HTML/JS), not used anymore
 ├── docs/
 │   ├── ARCHITECTURE.md    how it works inside
-│   └── TESTING.md         things to check by hand after a change
+│   ├── TESTING.md         things to check by hand after a change
+│   └── screenshot.png     the picture at the top of this file
 └── CHANGELOG.md       what changed in each version
 ```
 
@@ -165,6 +171,7 @@ A message's `status` is `sent` (the server has it, the other person is offline),
 ## Good to know
 
 - Restarting the server deletes all users and messages.
+- StreamBot only knows a few lines and never repeats what you wrote. Run the server with `DEMO_BOT=off` if you don't want it.
 - Only the last 1000 messages are kept.
 - At most 200 names (change it with the `MAX_USERS` environment variable). After that new names get "The server is full right now". People who already have a name can still log back in.
 - One tab per name at a time.

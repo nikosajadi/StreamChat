@@ -37,7 +37,12 @@ export function ChatView({ me, peer, messages, peerTyping, connection, onSend, o
 
       {!peer ? (
         <div className="relative grid flex-1 place-items-center">
-          <EmptyState art={<ArtConversation />} title="Pick someone to talk to" hint="Your conversations will show up here." />
+          {/* Tip for people trying the demo alone: the bot, or a second tab. */}
+          <EmptyState
+            art={<ArtConversation />}
+            title="Pick someone to talk to"
+            hint="Alone here? Say hi to StreamBot, or open this page in a second tab and join with another name."
+          />
         </div>
       ) : (
         <>

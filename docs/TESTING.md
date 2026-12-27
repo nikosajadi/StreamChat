@@ -196,3 +196,15 @@ Before pushing something that changes the build, check that the Render build wor
 1. Clone the repo into a new folder (so there's no `node_modules` or `client/dist`).
 2. Run `npm run build:deploy` and then `npm start`.
 3. http://localhost:3000 should open the app.
+
+## 19. StreamBot (added in 2.2.0)
+
+1. Join as anyone. StreamBot is in your contacts with "demo bot, always here", and the empty chat area says "Alone here? Say hi to StreamBot...". The join screen has the same tip.
+2. Open StreamBot and send `hi`. Within about a second the ticks turn terracotta and the header says "typing…". About 1.5 seconds later the reply comes in.
+3. Send five messages really fast. They all get read, but only one reply comes back.
+4. In another tab try to join as `StreamBot`. You should get "This name is already online."
+5. Start the server with `DEMO_BOT=off` (PowerShell: `$env:DEMO_BOT='off'; npm start`). StreamBot is gone.
+
+## 20. Health check (added in 2.2.0)
+
+Open http://localhost:3000/health. It should just say `ok`. On Render it's `https://<your-app>.onrender.com/health`.
